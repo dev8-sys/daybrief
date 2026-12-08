@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daybrief</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{
+  color-scheme:light;
+  --glass:rgba(255,255,255,.86);--glass-2:rgba(255,255,255,.6);--edge:rgba(255,255,255,.75);
+  --ink:#191919;--ink-2:#5f5f63;--ink-3:#8f8f95;--line:rgba(25,25,25,.08);
+  --accent:#257de0;--accent-soft:rgba(37,125,224,.10);
+  --s-claude:#257de0;--s-terminal:#f47230;--s-chrome:#00b894;
+  --good:#0aac23;--good-ink:#006c10;--critical:#dc3c3d;
+  --shadow:0 10px 30px rgba(30,40,60,.10),0 1px 2px rgba(30,40,60,.06);
+  --r:20px;--sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+}
+:root[data-mode="night"]{
+  color-scheme:dark;
+  --glass:rgba(25,25,25,.86);--glass-2:rgba(25,25,25,.55);--edge:rgba(255,255,255,.08);
+  --ink:#efefef;--ink-2:#a8a8ae;--ink-3:#7a7a82;--line:rgba(255,255,255,.08);
+  --accent:#338ced;--accent-soft:rgba(51,140,237,.16);
+  --s-claude:#338ced;--s-terminal:#e76624;--s-chrome:#00a888;--good-ink:#3ccf55;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- scene ---------- */
+#scene{position:fixed;inset:0;z-index:0;overflow:hidden}
+#scene svg{position:absolute;inset:0;width:100%;height:100%}
+.cloud{animation:drift linear infinite}
+@keyframes drift{from{transform:translateX(-400px)}to{transform:translateX(2000px)}}
+.star{animation:twinkle 3s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.2}}
+.flock{animation:fly 38s linear infinite}
+@keyframes fly{from{transform:translate(-200px,0)}to{transform:translate(1900px,-60px)}}
+.wing{animation:flap .5s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes flap{to{transform:scaleY(-.6)}}
+.bfly{animation:wander 26s ease-in-out infinite}
+.bfly .w{animation:flutter .18s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:right center}
+.bfly .w2{transform-origin:left center}
+@keyframes flutter{to{transform:scaleX(.25)}}
+@keyframes wander{0%{transform:translate(0,0)}25%{transform:translate(120px,-50px)}50%{transform:translate(240px,10px)}75%{transform:translate(110px,-30px)}100%{transform:translate(0,0)}}
+.fly{animation:glow 4s ease-in-out infinite,float 9s ease-in-out infinite}
+@keyframes glow{50%{opacity:.15}}
+@keyframes float{50%{transform:translate(18px,-22px)}}
+.sway{animation:sway 6s ease-in-out infinite;transform-box:fill-box;transform-origin:bottom center}
+.godrays path{animation:rays 9s ease-in-out infinite alternate}
+@keyframes rays{to{opacity:.02}}
+.smoke{animation:smoke 9s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes smoke{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:.55}100%{opacity:0;transform:translate(-90px,-260px) scale(3.4)}}
+.erupting .smoke{animation-duration:2.4s;fill:#4a3f3a}
+.erupting .lava{opacity:1!important;animation:lavapulse .4s ease-in-out infinite alternate}
+@keyframes lavapulse{to{opacity:.6}}
+.mist{animation:mist 40s ease-in-out infinite alternate}.mist.m2{animation-duration:55s;animation-direction:alternate-reverse}
+@keyframes mist{to{transform:translateX(160px)}}
+.wfall path{animation:fall .7s linear infinite}
+@keyframes fall{to{stroke-dashoffset:-32}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes sway{50%{transform:rotate(2.5deg)}}
+
+#bubble{position:fixed;z-index:8;left:0;top:0;translate:0 -100%;max-width:300px;background:var(--glass);backdrop-filter:blur(16px);border:1px solid var(--edge);box-shadow:var(--shadow);padding:10px 14px;border-radius:16px 16px 16px 4px;font-size:13.5px;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s;pointer-events:none}
+#bubble.show{opacity:1;transform:none;pointer-events:auto}
+#bubble button{margin-top:6px;font-size:12.5px;color:var(--accent);font-weight:600}
+.heart{position:fixed;z-index:5;pointer-events:none;color:#ee7fac;font-size:18px;animation:heart 1.4s ease-out forwards}
+@keyframes heart{to{transform:translate(var(--dx),-90px) scale(1.4);opacity:0}}
+.confetti{position:fixed;z-index:30;width:8px;height:12px;border-radius:2px;pointer-events:none;animation:conf 1.6s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes conf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
+
+/* ---------- layout ---------- */
+.ui{position:relative;z-index:2;height:100%;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:10px;padding:16px 32px 0}
+.brand{display:flex;align-items:center;gap:9px;font:600 15px var(--display);color:var(--ink)}
+.brand img{width:22px;height:22px}
+.grow{flex:1}
+.pill{display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--edge);font-size:12.5px;color:var(--ink-2);box-shadow:var(--shadow)}
+.radar{position:relative;width:8px;height:8px;border-radius:50%;background:var(--good)}
+.radar::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1.5px solid var(--good);animation:radar 2s ease-out infinite}
+.radar.busy{background:var(--accent)}.radar.busy::after{border-color:var(--accent);animation-duration:.9s}
+@keyframes radar{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+.ibtn{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:var(--shadow);color:var(--ink-2)}
+.ibtn:hover{color:var(--ink)}
+.hero{padding:22px 32px 0;display:flex;align-items:flex-end;gap:24px}
+.hero h1{margin:0;font:300 32px/1.15 var(--display);letter-spacing:-.01em;color:var(--ink);text-shadow:0 1px 18px var(--glass-2),0 0 2px var(--glass-2)}
+.hero .sub{margin-top:6px;color:var(--ink-2);font-size:14.5px;text-shadow:0 1px 12px var(--glass-2)}
+.stage{flex:1;min-height:0;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:18px;padding:20px 32px 180px;overflow:auto}
+@media (max-width:1100px){.stage{grid-template-columns:1fr 1fr}.colC{grid-column:1/-1}}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.card{background:var(--glass);backdrop-filter:blur(18px) saturate(1.15);border:1px solid var(--edge);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px;animation:rise .55s cubic-bezier(.2,.7,.3,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.lbl{font:600 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);display:flex;align-items:center;gap:8px}
+.lbl .n{color:var(--ink-2);letter-spacing:0}
+
+/* now card */
+.now{position:relative;overflow:hidden;padding:22px 22px 20px}
+.now::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--accent),var(--s-chrome))}
+.now .row1{display:flex;gap:16px;align-items:center;margin-top:14px}
+.bigicon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none}
+.bigicon svg.i{width:26px;height:26px}
+.now h2{margin:0;font:500 22px/1.25 var(--display);letter-spacing:-.005em}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--accent-soft);font-size:12.5px;color:var(--ink)}
+.chip.plain{background:transparent;border:1px solid var(--line);color:var(--ink-2)}
+.chip .av{width:18px;height:18px;font-size:9px}
+.why{margin-top:10px;color:var(--ink-2);font-size:13.5px}
+.watch{margin-top:14px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)}
+.watch .eye{width:14px;height:14px}
+.jbtn{display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:8px 16px;border-radius:999px;background:var(--accent);color:#fff;font-weight:600;font-size:13px}
+.nexts{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.task{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:9px 6px;border-radius:12px;transition:background .15s}
+.task:hover{background:var(--accent-soft)}
+.ticon{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--glass-2);border:1px solid var(--line);color:var(--ink-2)}
+.task b{font-weight:600;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task small{color:var(--ink-3);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mins{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.later{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.later span{font-size:12px;color:var(--ink-3);padding:3px 9px;border-radius:999px;border:1px dashed var(--line)}
+.clear{text-align:center;padding:26px 10px}
+.clear h2{font:300 24px var(--display);margin:8px 0 4px}
+
+/* day ring */
+.ringwrap{display:flex;align-items:center;gap:18px;margin-top:10px}
+.ring{position:relative;width:118px;height:118px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .c b{font:300 30px/1 var(--display)}
+.ring .c small{display:block;font-size:11px;color:var(--ink-3);margin-top:2px}
+.ring circle{transition:stroke-dashoffset 1s cubic-bezier(.2,.7,.3,1)}
+.stats{display:grid;gap:10px;flex:1}
+.stat b{font:400 20px/1.1 var(--display);display:block}
+.stat small{color:var(--ink-3);font-size:11.5px}
+.doing{display:flex;gap:10px;align-items:center;margin-top:16px;padding:10px 12px;border-radius:14px;background:var(--glass-2);border:1px solid var(--line);font-size:13px}
+.doing .dot{width:9px;height:9px;border-radius:50%;flex:none;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.doing span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--ink-2);margin:14px 0 4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:10px;padding:7px 10px;font-size:12px;min-width:130px;opacity:0;transition:opacity .1s;z-index:3}
+.tip div{display:flex;justify-content:space-between;gap:12px}.tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.themes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+
+/* inbox */
+.mailhead{display:flex;align-items:baseline;gap:10px;margin-top:8px}
+.mailhead b{font:300 38px/1 var(--display)}
+.mailhead span{color:var(--ink-2);font-size:13px}
+.seg{display:flex;gap:2px;height:8px;margin:14px 0 6px;border-radius:4px;overflow:hidden}
+.seg div{height:100%;transition:flex-grow .8s}
+.seglbl{display:flex;gap:14px;font-size:12px;color:var(--ink-2);flex-wrap:wrap}
+.seglbl i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.mails{margin-top:12px;display:flex;flex-direction:column;gap:2px}
+.mail{display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:center;padding:7px 6px;border-radius:12px;cursor:pointer;transition:background .15s}
+.mail:hover{background:var(--accent-soft)}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;flex:none}
+.av.vip{box-shadow:0 0 0 2px var(--glass),0 0 0 3.5px #f2a600}
+.mail b{font-size:13px;font-weight:600}
+.mail .k{font-size:10.5px;padding:0 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink-3);margin-left:6px}
+.mail .k.action{color:var(--critical);border-color:color-mix(in srgb,var(--critical) 40%,transparent)}
+.mail small{display:block;color:var(--ink-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meet{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.meet:first-of-type{border-top:0}
+.when{flex:none;width:62px;text-align:center;padding:6px 0;border-radius:12px;background:var(--accent-soft);font-size:12px;line-height:1.25}
+.when b{display:block;font:500 15px var(--display)}
+.meet .t{flex:1;min-width:0}.meet .t b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meet .t small{color:var(--ink-3);font-size:12px}
+.meet button{font-size:12px;font-weight:600;color:var(--accent)}
+
+/* apps */
+.app{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.app:first-of-type{border-top:0}
+.appic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font:700 12px var(--sans);color:#fff;position:relative}
+.appic.cc{background:linear-gradient(135deg,#1d3557,#457b9d)}.appic.rc{background:linear-gradient(135deg,#f47230,#d94f1c)}
+.appic .live{position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;border:2px solid var(--glass);background:var(--ink-3)}
+.appic .live.on{background:var(--good);animation:pulse 1.6s ease-in-out infinite}
+.app .t b{font-size:13.5px}.app .t small{display:block;color:var(--ink-3);font-size:12px}
+.app .note{color:var(--ink-2)!important;margin-top:3px}
+.app button{font-size:12px;font-weight:600;color:var(--accent);padding-top:2px}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--critical);color:#fff;font-size:11px;text-align:center;margin-left:6px}
+/* done shelf */
+.shelf{position:fixed;z-index:3;left:32px;right:32px;bottom:44px;display:flex;gap:8px;align-items:center;overflow-x:auto;padding:6px 2px;scrollbar-width:none}
+.shelf .lbl{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.35);flex:none;margin-right:4px}
+.done{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:var(--shadow);font-size:12.5px;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.done .ck{width:20px;height:20px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center}
+.done .ck svg{width:12px;height:12px;stroke-width:3}
+.done small{color:var(--ink-3)}
+.done .undo{color:var(--ink-3);margin-left:2px;font-size:13px}
+.done .undo:hover{color:var(--ink)}
+
+/* overlays */
+.toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-30px);z-index:40;background:var(--glass);backdrop-filter:blur(16px);border:1px solid var(--edge);box-shadow:var(--shadow);padding:10px 18px;border-radius:999px;font-size:13.5px;opacity:0;transition:.35s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+#breathe{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(10,20,40,.35);backdrop-filter:blur(10px)}
+#breathe.open{display:grid}
+#breathe .orb{width:220px;height:220px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#cce3fd,#6aabf1 55%,#257de0);box-shadow:0 0 80px rgba(106,171,241,.6);transform:scale(.55);transition:transform 4s ease-in-out}
+#breathe .orb.in{transform:scale(1)}
+#breathe p{color:#fff;font:300 22px var(--display);text-align:center;margin-top:34px}
+#breathe small{display:block;color:rgba(255,255,255,.7);font-size:13px;margin-top:6px;text-align:center}
+.drawer{position:fixed;inset:0;display:none;z-index:45}
+.drawer.open{display:block}
+.drawer .scrim{position:absolute;inset:0;background:rgba(0,0,0,.25)}
+.drawer .sheet{position:absolute;top:0;right:0;bottom:0;width:min(620px,94vw);background:var(--glass);backdrop-filter:blur(24px);border-left:1px solid var(--edge);padding:26px 30px;overflow:auto;animation:slide .3s ease}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.sheet h2{font:300 26px var(--display);margin:4px 0 0}
+.sheet h3{font:600 13px var(--sans);margin:16px 0 4px}.sheet ul{margin:0;padding-left:18px}.sheet li{margin:3px 0}.sheet p{margin:0}
+.tools{display:flex;gap:8px;align-items:center;margin:14px 0 18px}
+.btn{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--glass-2);font-size:13px}
+select{font:inherit;font-size:13px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--glass-2);color:var(--ink)}
+.muted{color:var(--ink-3);font-size:13px}
+.calm .fly,.calm .star,.calm .sway,.calm .smoke,.calm .mist,.calm .wfall path,.calm .godrays path,.calm .actor *{animation:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="bubble"></div>
+
+<div class="ui">
+  <div class="bar">
+    <div class="brand"><img src="/icon.svg" alt="">Daybrief</div>
+    <div class="grow"></div>
+    <div class="pill" id="status"><span class="radar"></span><span>Waking up…</span></div>
+    <button class="ibtn" id="breatheBtn" title="Breathe for a minute (B)"><svg class="i" viewBox="0 0 24 24"><path d="M12 21c-4-3-8-6.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 4.5-4 8-8 11Z"/></svg></button>
+    <button class="ibtn" id="eodBtn" title="End-of-day report (E)"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg></button>
+    <button class="ibtn" id="motionBtn" title="Calm mode: pause animations (M)"><svg class="i" viewBox="0 0 24 24"><path d="M10 15V9M14 15V9"/><circle cx="12" cy="12" r="9"/></svg></button>
+  </div>
+  <div class="hero"><div><h1 id="greeting">Hello.</h1><div class="sub" id="insight">Reading your day for you…</div></div></div>
+  <div class="stage">
+    <div class="col" id="colA"></div>
+    <div class="col" id="colB"></div>
+    <div class="col colC" id="colC"></div>
+  </div>
+</div>
+<div class="shelf" id="shelf"></div>
+
+<div id="breathe"><div><div class="orb" id="orb"></div><p id="breatheTxt">Breathe in</p><small>One calm minute. Click anywhere to stop.</small></div></div>
+<div class="drawer" id="drawer"><div class="scrim" data-close></div><div class="sheet">
+  <div class="lbl" id="eodDate">End of day</div><h2>EOD Report</h2>
+  <div class="tools"><select id="eodDay"></select><button class="btn" id="copyEod">Copy text</button><button class="btn" id="genEod">Generate now</button><div class="grow"></div><button class="btn" data-close>Close</button></div>
+  <div id="eodBody"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const H = {"X-Daybrief": "1", "Content-Type": "application/json"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = (p, body) => fetch(p, body === undefined ? {headers: H} : {method: "POST", headers: H, body: JSON.stringify(body)}).then(r => r.json());
+let S = null, prevDone = null, seenEvents = new Set(), lastMascot = "", lastBriefAt = null;
+
+/* ---------- icons ---------- */
+const P = {
+  reply: "M9 17 4 12l5-5M4 12h11a5 5 0 0 1 5 5v2", review: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
+  meeting: "M15 10l5-3v10l-5-3M3 7h12v10H3z", code: "m8 8-4 4 4 4M16 8l4 4-4 4", doc: "M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6",
+  call: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", admin: "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 13l2 2 4-4",
+  research: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5", deadline: "M5 21V4M5 4h11l-2 4 2 4H5", other: "M12 3v4M12 17v4M3 12h4M17 12h4",
+  check: "m5 12 5 5 9-9", eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z", clock: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+};
+const ic = (k, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24"><path d="${P[k] || P.other}"/></svg>`;
+const AV = ["#257de0", "#f47230", "#00b894", "#6a4ce2", "#ee7fac", "#008a17", "#d28e05", "#ec4647"];
+const avColor = s => AV[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
+const initials = n => (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const hm = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;
+function ago(iso) { if (!iso) return "—"; const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? `${Math.max(s, 1)}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.floor(s / 3600)}h ago`; }
+function toast(t) { const el = $("#toast"); el.innerHTML = t; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 3800); }
+
+/* ---------- time of day: sky, theme ---------- */
+const SKY = {
+  dawn:  {sky: ["#f2b27c", "#f6d2a8", "#d6e6d4"], far: "#9fb2a3", mid: "#6d8b76", near: "#45634f", fol: "#2c4636", mist: "#fbe9d4", sun: "#ffd27a", vol: "#7d6a62", glow: .55},
+  day:   {sky: ["#93c5b8", "#cbe5d9", "#eef6ee"], far: "#94b5a7", mid: "#628d76", near: "#3e6850", fol: "#264733", mist: "#ffffff", sun: "#fff1b0", vol: "#857470", glow: .4},
+  dusk:  {sky: ["#d9764f", "#eaa77e", "#b7a3c4"], far: "#8b7d92", mid: "#5e5872", near: "#3e4157", fol: "#272b3a", mist: "#f2cbb8", sun: "#ffad6b", vol: "#5a4a52", glow: .85},
+  night: {sky: ["#06101a", "#0d1f2b", "#18343c"], far: "#1b2e35", mid: "#14242a", near: "#0e1b20", fol: "#091316", mist: "#6f8f98", sun: "#f3f1e4", vol: "#1c1a1e", glow: 1},
+};
+const part = h => h < 5 || h >= 20 ? "night" : h < 8 ? "dawn" : h < 17 ? "day" : "dusk";
+let curPart = null, calm = localStorage.getItem("calm") === "1";
+document.body.classList.toggle("calm", calm);
+function buildScene() {
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, p = part(d.getHours());
+  if (p === curPart) return moveSun(h, p); curPart = p;
+  document.documentElement.dataset.mode = p === "night" ? "night" : "day";
+  const c = SKY[p], night = p === "night";
+  let seed = 7; const R = (a, b) => { seed = (seed * 9301 + 49297) % 233280; return a + seed / 233280 * (b - a); };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const stars = night ? Array.from({length: 80}, () => `<circle class="star" cx="${rnd(0, 1600)}" cy="${rnd(0, 380)}" r="${rnd(.6, 1.7)}" fill="#fff" style="animation-delay:${rnd(0, 3)}s"/>`).join("") : "";
+  const rays = night ? "" : `<g class="godrays">${[0, 1, 2, 3, 4].map(i => `<path d="M${-100 + i * 120} -40 L${60 + i * 150} -40 L${520 + i * 260} 900 L${300 + i * 230} 900Z" fill="#fffbe6" opacity="${.05 + (i % 2) * .03}" style="animation-delay:${i * 1.7}s"/>`).join("")}</g>`;
+  const palm = (x, y, s, col) => {
+    const fr = [-62, -38, -14, 12, 36, 60, 80].map(dx => { const tx = dx * 1.4, ty = Math.abs(dx) * .55 - 8;
+      return `<path d="M0 -120 Q ${tx * .5} ${-150 + ty * .2} ${tx} ${-112 + ty} Q ${tx * .55} ${-126 + ty * .3} 0 -116Z" fill="${col}"/>`; }).join("");
+    return `<g transform="translate(${x} ${y}) scale(${s})"><g class="sway" style="animation-delay:${R(0, 4)}s"><path d="M0 0 Q 10 -60 0 -120" stroke="${night ? "#1a1410" : "#5b4632"}" stroke-width="7" fill="none"/>${fr}</g></g>`;
+  };
+  const fern = (x, y, s, col) => {
+    const fronds = [-50, -25, 0, 25, 50].map(a => {
+      let leaves = ""; for (let k = 1; k <= 7; k++) { const t = k / 8, px = Math.sin(a * Math.PI / 180) * 90 * t, py = -110 * t + (Math.abs(a) / 50) * 30 * t * t;
+        const L = 16 * (1 - t * .7); leaves += `<ellipse cx="${px - L * .6}" cy="${py}" rx="${L}" ry="${L * .32}" transform="rotate(${-20 + a * .3} ${px} ${py})" fill="${col}"/><ellipse cx="${px + L * .6}" cy="${py}" rx="${L}" ry="${L * .32}" transform="rotate(${20 + a * .3} ${px} ${py})" fill="${col}"/>`; }
+      return `<path d="M0 0 Q ${Math.sin(a * Math.PI / 180) * 50} -60 ${Math.sin(a * Math.PI / 180) * 90} ${-110 + Math.abs(a) / 50 * 30}" stroke="${col}" stroke-width="2.4" fill="none"/>${leaves}`; }).join("");
+    return `<g transform="translate(${x} ${y}) scale(${s})"><g class="sway" style="animation-delay:${R(0, 5)}s;animation-duration:${R(5, 8)}s">${fronds}</g></g>`;
+  };
+  const smoke = Array.from({length: 7}, (_, i) => `<circle class="smoke" cx="1290" cy="318" r="${18 + i * 2}" fill="${night ? "#3a3438" : "#b9b0a8"}" opacity=".0" style="animation-delay:${i * 1.3}s"/>`).join("");
+  const flies = night ? Array.from({length: 16}, () => `<circle class="fly" cx="${rnd(50, 1550)}" cy="${rnd(620, 860)}" r="${rnd(1.6, 2.8)}" fill="#fff6a8" style="animation-delay:${rnd(0, 4)}s,${rnd(0, 9)}s;filter:drop-shadow(0 0 4px #fff6a8)"/>`).join("") : "";
+  const midTrees = [80, 170, 420, 520, 640, 980, 1060, 1450, 1540].map((x, i) => palm(x, 640 + (i % 3) * 8, .75 + (i % 3) * .12, c.fol)).join("");
+  const nearFerns = [40, 200, 360, 560, 760, 900, 1120, 1300, 1480].map((x, i) => fern(x, 830 + (i % 2) * 20, .7 + (i % 3) * .15, c.fol)).join("");
+  $("#scene").innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.sky[0]}"/><stop offset=".55" stop-color="${c.sky[1]}"/><stop offset="1" stop-color="${c.sky[2]}"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="${c.sun}" stop-opacity=".55"/><stop offset="1" stop-color="${c.sun}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="lava"><stop offset="0" stop-color="#ffcf5a"/><stop offset=".4" stop-color="#ff7a1a" stop-opacity=".8"/><stop offset="1" stop-color="#ff3d00" stop-opacity="0"/></radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dff3f5"/><stop offset="1" stop-color="#a9d6dc"/></linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="16"/></filter></defs>
+    <rect width="1600" height="900" fill="url(#sky)"/>${stars}${rays}
+    <g id="sun"><circle r="130" fill="url(#glow)"/><circle r="${night ? 26 : 34}" fill="${c.sun}"/>${night ? `<circle r="24" cx="10" cy="-6" fill="${c.sky[0]}"/>` : ""}</g>
+    <g id="volcano" transform="translate(-450 -120)">${smoke}
+      <path d="M1100 600 L1262 330 C1280 318 1300 318 1318 330 L1520 600Z" fill="${c.vol}"/>
+      <path d="M1262 330 L1230 420 L1250 430 L1215 520 M1318 330 L1340 400 L1330 440 L1370 530" stroke="#ff7a1a" stroke-width="5" fill="none" class="lava" opacity="${c.glow * .7}" stroke-linecap="round"/>
+      <ellipse id="crater" cx="1290" cy="330" rx="30" ry="7" fill="#ff8a2a" class="lava" opacity="${c.glow}"/>
+      <circle cx="1290" cy="326" r="70" fill="url(#lava)" class="lava" opacity="${c.glow * .8}"/></g>
+    <path d="M0 560 L90 480 L160 520 L260 430 L340 500 L430 455 L520 520 L640 470 L760 540 L880 500 L1000 560 L1100 520 L1200 590 L1600 560 V900 H0Z" fill="${c.far}"/>
+    <g class="mist" filter="url(#blur)" opacity="${night ? .25 : .55}"><ellipse cx="300" cy="590" rx="380" ry="40" fill="${c.mist}"/><ellipse cx="1000" cy="610" rx="460" ry="45" fill="${c.mist}"/></g>
+    <path d="M190 640 L230 470 C260 452 330 450 360 470 L410 640Z" fill="${c.mid}"/><path d="M230 470 C260 452 330 450 360 470" stroke="${c.near}" stroke-width="6" fill="none"/>
+    <rect x="292" y="462" width="24" height="182" fill="url(#water)" opacity="${night ? .35 : .9}"/>
+    <g class="wfall" opacity="${night ? .3 : .8}"><path d="M296 462 V644 M304 462 V644 M312 462 V644" stroke="#fff" stroke-width="2" stroke-dasharray="14 18"/></g>
+    <ellipse cx="304" cy="646" rx="60" ry="14" fill="#fff" opacity="${night ? .1 : .5}" filter="url(#blur)"/>
+    <path d="M0 650 C 200 610 380 640 560 625 S 900 590 1100 630 S 1450 600 1600 625 V900 H0Z" fill="${c.mid}"/>
+    ${midTrees}
+    <g class="mist m2" filter="url(#blur)" opacity="${night ? .2 : .45}"><ellipse cx="700" cy="700" rx="520" ry="34" fill="${c.mist}"/><ellipse cx="1400" cy="690" rx="300" ry="30" fill="${c.mist}"/></g>
+    <path d="M0 760 C 260 720 600 750 860 735 S 1300 720 1600 745 V900 H0Z" fill="${c.near}"/>
+    ${nearFerns}
+    <rect y="600" width="1600" height="300" fill="url(#shade)"/>${flies}</svg>`;
+  moveSun(h, p);
+}
+function moveSun(h, p) {
+  const sun = document.getElementById("sun"); if (!sun) return;
+  let t = p === "night" ? ((h + 24 - 20) % 24) / 9 : (h - 5) / 15;          // 0..1 across the sky
+  t = Math.min(1, Math.max(0, t));
+  sun.setAttribute("transform", `translate(${1180 + t * 380} ${420 - Math.sin(t * Math.PI) * 260})`);  // arc on the right, clear of greeting and volcano
+}
+buildScene(); setInterval(buildScene, 60000);
+
+
+const bubble = $("#bubble");
+function say(html, ms = 9000) {
+  bubble.innerHTML = html; bubble.classList.add("show");
+  clearTimeout(bubble._t); if (ms) bubble._t = setTimeout(() => bubble.classList.remove("show"), ms);
+}
+const KIND = ["You're doing great. One thing at a time.", "Sip some water. I've got the inbox.", "Only the volcano is on fire. Promise.", "Proud of the work you're putting in today.", "Take a slow breath. I'm watching everything for you.", "Small steps still count. Nicely done."];
+const onCatClick = e => {
+  for (let i = 0; i < 5; i++) { const h = document.createElement("div"); h.className = "heart"; h.textContent = "♥"; h.style.left = e.clientX + "px"; h.style.top = e.clientY - 20 + "px"; h.style.setProperty("--dx", (Math.random() * 60 - 30) + "px"); h.style.animationDelay = i * .12 + "s"; document.body.appendChild(h); setTimeout(() => h.remove(), 2000); }
+  say(KIND[Math.floor(Math.random() * KIND.length)], 5000);
+};
+function celebrate(text, bannerText) {
+  window.Actors?.cheer(); window.Actors?.celebrate();
+  if (bannerText) window.Actors?.banner(bannerText);
+  const cols = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2"];
+  const r = window.Actors?.catRect() || {x: 100, y: innerHeight - 120, w: 96};
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement("div"); c.className = "confetti";
+    c.style.left = r.x + r.w / 2 + "px"; c.style.top = r.y + 10 + "px"; c.style.background = cols[i % cols.length];
+    c.style.setProperty("--dx", (Math.random() * 600 - 300) + "px"); c.style.setProperty("--dy", (-Math.random() * 380 - 60) + "px"); c.style.setProperty("--rot", Math.random() * 720 + "deg");
+    document.body.appendChild(c); setTimeout(() => c.remove(), 1800);
+  }
+  say(text, 7000);
+}
+
+/* ---------- render ---------- */
+const PRI = {now: 0, next: 1, later: 2};
+function meetingSoon(b) {
+  const now = Date.now();
+  return (b?.meetings || []).map(m => ({...m, t: Date.parse(m.start_iso)})).filter(m => m.t && m.t - now < 15 * 60e3 && m.t - now > -10 * 60e3 && m.status !== "happened").sort((a, c) => a.t - c.t)[0];
+}
+function renderA(b) {
+  const tasks = (b?.tasks || []).filter(t => t.status !== "done").sort((a, c) => PRI[a.priority] - PRI[c.priority]);
+  const soon = meetingSoon(b);
+  if (!b) return `<div class="card"><div class="lbl">Getting ready</div><p class="muted">I'm reading your mail and planning your day. This takes about a minute the first time.</p></div>`;
+  let now = "";
+  if (soon) {
+    const mins = Math.round((soon.t - Date.now()) / 60000);
+    now = `<div class="card now" data-k="meetnow"><div class="lbl">Right now</div><div class="row1"><div class="bigicon">${ic("meeting")}</div><div><h2>${esc(soon.title)}</h2>
+      <div class="chips"><span class="chip">${ic("clock")} ${mins > 0 ? `starts in ${mins} min` : "happening now"}</span></div></div></div>
+      ${soon.join_link ? `<button class="jbtn" data-open="${esc(soon.join_link)}">Join meeting</button>` : ""}</div>`;
+  }
+  const top = tasks[0];
+  if (top) {
+    now += `<div class="card now" data-k="now"><div class="lbl">${soon ? "After that" : "Do this now"}</div>
+      <div class="row1"><div class="bigicon">${ic(top.icon)}</div><div style="min-width:0"><h2>${esc(top.title)}</h2>
+      <div class="chips">${top.person ? `<span class="chip"><span class="av" style="background:${avColor(top.person)}">${esc(initials(top.person))}</span>${esc(top.person)}</span>` : ""}
+      ${top.minutes ? `<span class="chip plain">${ic("clock")} ~${top.minutes} min</span>` : ""}${top.due ? `<span class="chip plain">${ic("deadline")} ${esc(top.due)}</span>` : ""}</div></div></div>
+      ${top.why ? `<div class="why">${esc(top.why)}</div>` : ""}
+      <div class="watch" style="display:flex;align-items:center;gap:6px">${ic("eye", "i eye")} I'll tick this off by myself as soon as I see it done.<button class="askrex" data-askrex="${esc(top.title)}">🦖 Ask Rex to help</button></div></div>`;
+  } else if (!soon) {
+    now = `<div class="card clear" data-k="now"><div class="bigicon" style="margin:auto">${ic("check")}</div><h2>All clear</h2><div class="muted">Nothing needs you right now. Enjoy a calm moment.</div></div>`;
+  }
+  const next = tasks.slice(1).filter(t => t.priority !== "later").slice(0, 4), later = tasks.slice(1).filter(t => !next.includes(t));
+  const nextHtml = next.length ? `<div class="card" data-k="next" style="animation-delay:.08s"><div class="lbl">Up next <span class="n">${next.length}</span></div><div class="nexts">${next.map(t => `
+      <div class="task"><div class="ticon">${ic(t.icon)}</div><div style="min-width:0"><b>${esc(t.title)}</b><small>${esc([t.person, t.why].filter(Boolean).join(" · "))}</small></div><span class="mins">${t.minutes ? "~" + t.minutes + "m" : ""}</span></div>`).join("")}</div>
+      ${later.length ? `<div class="later">${later.map(t => `<span title="${esc(t.why)}">${esc(t.title)}</span>`).join("")}</div>` : ""}</div>` : "";
+  return now + nextHtml;
+}
+function renderB(b) {
+  const L = S.live || {}, all = b?.tasks || [], done = all.filter(t => t.status === "done").length, total = all.length || 1;
+  const C = 2 * Math.PI * 50, frac = all.length ? done / total : 0;
+  const nd = L.now_doing, src = {claude: "var(--s-claude)", terminal: "var(--s-terminal)", chrome: "var(--s-chrome)"};
+  return `<div class="card" data-k="day" style="animation-delay:.05s"><div class="lbl">Your day</div>
+    <div class="ringwrap"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="10"/>
+      <circle cx="60" cy="60" r="50" fill="none" stroke="var(--good)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
+      <div class="c"><div><b>${done}<span style="font-size:18px;color:var(--ink-3)">/${all.length}</span></b><small>tasks done</small></div></div></div>
+    <div class="stats"><div class="stat"><b>${hm(L.active_minutes || 0)}</b><small>active today</small></div>
+      <div class="stat"><b>${L.claude_prompts || 0} · ${L.commands || 0}</b><small>Claude prompts · commands</small></div></div></div>
+    ${nd ? `<div class="doing"><span class="dot" style="background:${src[nd.source]}"></span><b style="flex:none">${esc(nd.label)}</b><span>${esc(nd.detail || "")}</span></div>` : ""}
+    <div class="legend" id="legend"></div><div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+    ${(b?.work_themes || []).length ? `<div class="themes">${b.work_themes.map(w => `<span class="chip plain"><span style="width:7px;height:7px;border-radius:50%;background:${src[w.source] || "var(--ink-3)"}"></span>${esc(w.label)}</span>`).join("")}</div>` : ""}
+  </div>`;
+}
+function renderC(b) {
+  if (!b) return "";
+  const ms = b.mail_stats || {total: 0, need_you: 0, fyi: 0, noise: 0};
+  const mails = (b.mail || []).slice(0, 6);
+  const meets = (b.meetings || []).filter(m => m.status !== "happened").slice(0, 3);
+  const seg = [["need_you", "Needs you", "var(--s-terminal)"], ["fyi", "FYI", "var(--s-claude)"], ["noise", "Noise", "var(--s-chrome)"]];
+  return `<div class="card" data-k="inbox" style="animation-delay:.1s"><div class="lbl">Inbox, handled</div>
+      <div class="mailhead"><b>${ms.total}</b><span>emails read for you${ms.need_you ? ` · only <b style="font:inherit;color:var(--ink)">${ms.need_you}</b> need you` : " · nothing needs you"}</span></div>
+      <div class="seg">${seg.map(([k, , c]) => ms[k] ? `<div style="flex-grow:${ms[k]};background:${c}"></div>` : "").join("")}</div>
+      <div class="seglbl">${seg.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} ${ms[k] || 0}</span>`).join("")}</div>
+      <div class="mails">${mails.map(m => `<div class="mail" data-open="https://mail.google.com/mail/u/0/#all/${esc(m.id)}" title="Open in Gmail">
+        <div class="av ${m.vip ? "vip" : ""}" style="background:${avColor(m.from)}">${esc(initials(m.from))}</div>
+        <div style="min-width:0"><b>${esc(m.from)}</b><span class="k ${m.kind}">${esc(m.kind)}</span><small>${esc(m.gist)}</small></div></div>`).join("") || `<p class="muted">No new mail from people.</p>`}</div></div>
+    ${renderApps(b)}
+    <div class="card" data-k="meet" style="animation-delay:.15s"><div class="lbl">Meetings</div>
+      ${meets.map(m => { const t = Date.parse(m.start_iso); return `<div class="meet"><div class="when">${t ? `<b>${new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).replace(/\s?[AP]M/i, "")}</b>${new Date(t).toLocaleDateString([], {weekday: "short"})}` : `<b>·</b>${esc(m.when).slice(0, 8)}`}</div>
+        <div class="t"><b>${esc(m.title)}</b><small>${esc(m.when)}</small></div>${m.join_link ? `<button data-open="${esc(m.join_link)}">Join</button>` : ""}</div>`; }).join("") || `<p class="muted" style="margin:8px 0 0">No meetings coming up. Clear skies.</p>`}
+      ${b.calendar_connected ? "" : `<p class="muted" style="margin:10px 0 0;font-size:12px">Connect Google Calendar in claude.ai → Connectors and I'll schedule things for you.</p>`}</div>`;
+}
+const rcSeen = new Set(JSON.parse(localStorage.getItem("rcSeen") || "[]"));
+const rcUnseen = () => (S?.apps?.ringcentral?.calls || []).filter(c => (c.kind === "missed_call" || c.kind === "voicemail") && !rcSeen.has(c.id));
+let rcAlerted = new Set(JSON.parse(localStorage.getItem("rcAlerted") || "[]")), rcPrimed = rcAlerted.size > 0;
+function rcAlerts() {           // pop a live alert the moment a new missed call / voicemail lands in RingCentral
+  const fresh = rcUnseen().filter(c => !rcAlerted.has(c.id));
+  fresh.forEach(c => rcAlerted.add(c.id)); localStorage.setItem("rcAlerted", JSON.stringify([...rcAlerted].slice(-200)));
+  if (!rcPrimed) { rcPrimed = true; return; }     // first run: don't replay old calls as new
+  const c = fresh[0]; if (!c) return;
+  const what = c.kind === "voicemail" ? "left you a voicemail" : "tried to call you";
+  toast(`📵 ${esc(c.who || c.number || "Someone")} ${what} on RingCentral`);
+  say(`${esc(c.who || c.number || "Someone")} ${what}, ${esc(S.user || "")}. Want to call back?<br><button data-open="app:ringcentral" data-rcseen>Open RingCentral</button>`, 15000);
+  window.Actors?.alert?.();
+}
+function renderApps(b) {
+  const A = S.apps || {}, rc = A.ringcentral || {}, cc = A.command_center || {}, L = S.live?.command_center || {}, items = b?.apps || {};
+  const at = iso => iso ? new Date(iso).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+  const ccLine = cc.open_now ? `Open now · ${esc(cc.open_now.split("·")[0])}` : L.last_visit ? `Last opened ${at(L.last_visit)}` : "Not opened yet today";
+  return `<div class="card" data-k="apps" style="animation-delay:.12s"><div class="lbl">Your apps</div>
+    <div class="app"><div class="appic cc">CC<span class="live ${cc.open_now ? "on" : ""}"></span></div>
+      <div class="t" style="min-width:0"><b>SIOX Command Center</b><small>${ccLine} · ${Math.max(L.minutes || 0, cc.minutes_live || 0)}m today</small>
+        ${(L.sections || []).length ? `<div class="chips" style="margin-top:6px">${L.sections.slice(0, 4).map(x => `<span class="chip plain" title="${at(x.last)}">${esc(x.name)}</span>`).join("")}</div>` : ""}
+        ${(items.command_center || []).slice(0, 2).map(i => `<small class="note">• ${esc(i.gist)} <span style="color:var(--ink-3)">${esc(i.when)}</span></small>`).join("")}</div>
+      <button data-open="app:commandcenter">Open</button></div>
+    <div class="app"><div class="appic rc">RC<span class="live ${rc.running ? "on" : ""}"></span></div>
+      <div class="t" style="min-width:0"><b>RingCentral</b>${rcUnseen().length ? `<span class="badge" title="New since you last looked">${rcUnseen().length}</span>` : ""}<small>${rc.running ? (rc.active_now ? "In use now" : "Running · watching calls live") : "Not running"} · ${rc.minutes || 0}m today</small>
+        ${(rc.calls || []).slice(0, 4).map(c => `<small class="note">${{missed_call: "📵 Missed call", voicemail: "📼 Voicemail", call_in: "📞 Answered", call_out: "↗ Called"}[c.kind] || "📞 Call"}${c.who || c.number ? " · " + esc(c.who || c.number) : ""}${c.who && c.number && c.number.length <= 5 ? ` <span style="color:var(--ink-3)">ext ${esc(c.number)}</span>` : ""} <span style="color:var(--ink-3)">${at(c.at)}${c.kind === "call_out" && c.result !== "Call connected" ? " · " + esc(c.result) : ""}</span></small>`).join("")
+          || (items.ringcentral || []).slice(0, 3).map(i => `<small class="note">• ${esc({missed_call: "Missed call", voicemail: "Voicemail", message: "Message", meeting: "Meeting"}[i.kind] || "")} ${i.who ? "· " + esc(i.who) : ""}: ${esc(i.gist)} <span style="color:var(--ink-3)">${esc(i.when)}</span></small>`).join("")
+          || `<small class="note">No calls yet today.</small>`}</div>
+      <button data-open="app:ringcentral" data-rcseen>${rc.running ? "Show" : "Open"}</button></div></div>`;
+}
+function renderShelf(b) {
+  const done = (b?.tasks || []).filter(t => t.status === "done").sort((a, c) => (c.done_at || "").localeCompare(a.done_at || ""));
+  const html = done.length ? `<span class="lbl">Done today</span>` + done.map(t => `<div class="done" title="${esc(t.evidence)}"><span class="ck">${ic("check")}</span>${esc(t.title)}<small>${t.done_at ? new Date(t.done_at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : ""}</small><button class="undo" data-reopen="${esc(t.id)}" title="Not done yet? Put it back">↺</button></div>`).join("") : "";
+  if (html !== renderShelf.last) { renderShelf.last = html; $("#shelf").innerHTML = html; }   // live pushes must not replay the pop-in
+}
+
+/* ---------- activity chart ---------- */
+const SER = [["claude", "Claude"], ["terminal", "Terminal"], ["chrome", "Chrome"]];
+function drawChart() {
+  const L = S?.live, box = $("#chart"); if (!box || !L?.hours) return;
+  let hours = L.hours; const fa = hours.findIndex(h => h.claude + h.terminal + h.chrome > 0);
+  if (fa > 0) hours = hours.slice(Math.max(0, fa - 1));
+  const cs = getComputedStyle(document.documentElement), col = k => cs.getPropertyValue("--s-" + k).trim(), ink3 = cs.getPropertyValue("--ink-3").trim(), line = cs.getPropertyValue("--line").trim();
+  $("#legend").innerHTML = SER.map(([k, n]) => `<span><i style="background:${col(k)}"></i>${n} ${hm(L.totals[k] || 0)}</span>`).join("");
+  const W = box.clientWidth || 300, Hh = 92, ml = 26, mb = 18, mt = 4, pw = W - ml - 2, ph = Hh - mb - mt;
+  const ymax = 60, band = pw / hours.length, bw = Math.max(3, Math.min(14, band * .62)), y = v => mt + ph - v / ymax * ph;
+  let g = [0, 30, 60].map(v => `<line x1="${ml}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${line}"/><text x="${ml - 5}" y="${y(v) + 3.5}" font-size="10" fill="${ink3}" text-anchor="end">${v}m</text>`).join("");
+  hours.forEach((h, i) => {
+    const x = ml + i * band + (band - bw) / 2; let base = mt + ph;
+    const segs = SER.filter(([k]) => h[k] > 0);
+    segs.forEach(([k], j) => {
+      const hg = h[k] / ymax * ph, gap = j ? 2 : 0, yy = base - hg, hh = Math.max(1, hg - gap);
+      g += j === segs.length - 1 && hh > 4 ? `<path d="M${x},${yy + hh}V${yy + 3}Q${x},${yy} ${x + 3},${yy}H${x + bw - 3}Q${x + bw},${yy} ${x + bw},${yy + 3}V${yy + hh}Z" fill="${col(k)}"/>` : `<rect x="${x}" y="${yy}" width="${bw}" height="${hh}" fill="${col(k)}"/>`;
+      base = yy;
+    });
+    const d = new Date(h.hour);
+    if (d.getHours() % 3 === 0) g += `<text x="${x + bw / 2}" y="${Hh - 3}" font-size="10" fill="${ink3}" text-anchor="middle">${d.toLocaleTimeString([], {hour: "numeric"}).replace(/\s/g, "").toLowerCase()}</text>`;
+    g += `<rect class="hit" data-i="${i}" x="${ml + i * band}" y="${mt}" width="${band}" height="${ph}" fill="transparent"/>`;
+  });
+  box.querySelector("svg")?.remove();
+  box.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 ${W} ${Hh}" height="${Hh}" role="img" aria-label="Active minutes per hour by source">${g}</svg>`);
+  const tip = $("#tip");
+  box.querySelectorAll(".hit").forEach(el => {
+    el.onmouseenter = () => {
+      const h = hours[+el.dataset.i], d = new Date(h.hour);
+      tip.innerHTML = `<b>${d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</b>` + SER.map(([k, n]) => `<div><span><i style="background:${col(k)}"></i>${n}</span><span>${h[k]}m</span></div>`).join("");
+      tip.style.left = Math.min(box.clientWidth - 140, Math.max(0, +el.getAttribute("x") - 50)) + "px"; tip.style.top = "-70px"; tip.style.opacity = 1;
+    };
+    el.onmouseleave = () => tip.style.opacity = 0;
+  });
+}
+addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(drawChart, 120); });
+
+function render(full) {
+  const b = S.brief;
+  $("#greeting").textContent = b?.greeting || `Hello${S.user ? ", " + S.user : ""}.`;
+  $("#insight").textContent = b?.insight || "Reading your day for you…";
+  if (full) { $("#colA").innerHTML = renderA(b); $("#colC").innerHTML = renderC(b); }
+  $("#colB").innerHTML = renderB(b);
+  if (!full) { $("#colC").innerHTML = renderC(b); ["#colB", "#colC"].forEach(q => $(q).querySelectorAll(".card").forEach(c => c.style.animation = "none")); }  // live refresh, no fade replay
+  drawChart(); renderShelf(b); status();
+}
+function status() {
+  const pulse = S.last_pulse;
+  const L = {pulse: "checking mail", login: "re-planning your day", eod: "writing your EOD"};
+  const jobs = (S.busy_modes || []).map(m => L[m] || m);
+  const txt = jobs.length ? jobs.join(" · ").replace(/^./, c => c.toUpperCase()) + "…" : `Live · mail checked ${ago(pulse)}`;
+  $("#status").innerHTML = `<span class="radar ${S.busy ? "busy" : ""}"></span><span>${txt}</span>`;
+}
+
+/* ---------- polling, auto-celebration ---------- */
+async function poll() {
+  try { apply(await api("/api/state")); }
+  catch (e) { $("#status").innerHTML = `<span class="radar" style="background:var(--critical)"></span><span>Reconnecting…</span>`; }
+}
+function apply(state) {
+  {
+    S = state; window.S = S;
+    const b = S.brief, doneNow = new Set((b?.tasks || []).filter(t => t.status === "done").map(t => t.id));
+    const fresh = prevDone ? [...doneNow].filter(id => !prevDone.has(id)) : [];
+    const changed = !prevDone || fresh.length || (b?._pulse_at || b?._at) !== lastBriefAt || [...prevDone].some(id => !doneNow.has(id));
+    render(changed); rcAlerts();
+    if (fresh.length) {
+      const t = b.tasks.find(x => x.id === fresh[0]);
+      celebrate(`<b>${esc(t.title)}</b>: done!<br><span class="muted">${esc(t.evidence || "Spotted it automatically.")}</span>`, `Well done, ${S.user || "you"}: ${t.title}!`);
+      toast(`✓ ${esc(t.title)}, I ticked it off for you`);
+    } else if (b?.mascot_line && b.mascot_line !== lastMascot) {
+      say(esc(b.mascot_line));
+    }
+    lastMascot = b?.mascot_line || lastMascot;
+    prevDone = doneNow; lastBriefAt = b?._pulse_at || b?._at;
+    nudge();
+  }
+}
+/* live: the service pushes every change down one open connection (no refreshing, no polling) */
+let live = false;
+async function stream() {
+  try {
+    const res = await fetch("/api/stream", {headers: H});
+    if (!res.ok || !res.body) throw new Error("no stream");
+    live = true; window.__live = true; stream.fails = 0;
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const {value, done} = await rd.read(); if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i; while ((i = buf.indexOf(String.fromCharCode(10))) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line || line === "{}") continue;
+        const m = JSON.parse(line);
+        if (m.state) apply(m.state);
+        if (m.rex) window.Rex?.apply(m.rex);
+      }
+    }
+  } catch (e) {}
+  live = false; window.__live = false;
+  $("#status").innerHTML = `<span class="radar" style="background:var(--critical)"></span><span>Reconnecting…</span>`;
+  setTimeout(stream, (stream.fails = (stream.fails || 0) + 1) < 4 ? 400 : 2000);   // retry fast, then ease off
+}
+let lastNudge = +localStorage.getItem("lastNudge") || 0;
+function nudge() {
+  const L = S.live; if (!L?.hours || Date.now() - lastNudge < 2 * 3600e3) return;
+  const recent = L.hours.slice(-2).reduce((a, h) => a + h.claude + h.terminal + h.chrome, 0);
+  if (recent >= 95) {
+    lastNudge = Date.now(); localStorage.setItem("lastNudge", lastNudge);
+    say(`You've been focused for a long stretch. Breathe with me for a minute?<br><button onclick="breathe()">Let's breathe</button>`, 20000);
+  }
+}
+poll().then(() => setTimeout(() => {
+  const n = (S?.brief?.tasks || []).filter(t => t.status !== "done").length;
+  window.Actors?.banner(n ? `Hello ${S.user}! ${n} things lined up, I've got the rest` : `Hello ${S.user}! All clear today`);
+}, 2500));
+api("/api/wake", {}).catch(() => {});
+stream();
+setInterval(() => { if (!live && document.visibilityState === "visible") poll(); }, 8000);  // only if the live link is down
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { api("/api/wake", {}).catch(() => {}); poll(); } });
+
+/* ---------- interactions ---------- */
+document.addEventListener("click", e => {
+  const o = e.target.closest("[data-open]");
+  if (o) {
+    if (o.hasAttribute("data-rcseen")) { (S?.apps?.ringcentral?.calls || []).forEach(c => rcSeen.add(c.id)); localStorage.setItem("rcSeen", JSON.stringify([...rcSeen].slice(-200))); render(false); }
+    api("/api/open", {url: o.dataset.open}); return;
+  }
+  const r = e.target.closest("[data-reopen]");
+  if (r) { api("/api/task", {id: r.dataset.reopen, status: "open"}).then(() => { toast("Okay, I put it back on your list"); poll(); }); return; }
+  if (e.target.closest("[data-close]")) $("#drawer").classList.remove("open");
+});
+$("#motionBtn").onclick = toggleCalm;
+function toggleCalm() { calm = !calm; localStorage.setItem("calm", calm ? "1" : "0"); document.body.classList.toggle("calm", calm); toast(calm ? "Calm mode: animations paused" : "Animations back on"); }
+$("#breatheBtn").onclick = breathe;
+let breatheTimer = null;
+function breathe() {
+  const ov = $("#breathe"), orb = $("#orb"), txt = $("#breatheTxt"); ov.classList.add("open"); bubble.classList.remove("show");
+  let step = 0; const steps = [["Breathe in", true], ["Hold", true], ["Breathe out", false], ["Rest", false]];
+  const tick = () => { const [t, inn] = steps[step % 4]; txt.textContent = t; orb.classList.toggle("in", inn); step++; };
+  tick(); breatheTimer = setInterval(tick, 4000);
+  setTimeout(stopBreathe, 64000);
+}
+function stopBreathe() { if (!$("#breathe").classList.contains("open")) return; clearInterval(breatheTimer); $("#breathe").classList.remove("open"); say("Lovely. Back to it, gently.", 4000); }
+$("#breathe").onclick = stopBreathe;
+
+/* EOD */
+const eodText = r => { const b = xs => (xs || []).map(x => "- " + x).join("\n"); return `Summary of Today\n${r.summary_of_today}\n\nKey Accomplishments\n${b(r.key_accomplishments)}\n\nBlockers / Challenges\n${b(r.blockers_challenges)}\n\nPlan for Tomorrow\n${b(r.plan_for_tomorrow)}\n`; };
+let eodShown = null;
+function showEod(r) {
+  eodShown = r; const ul = xs => "<ul>" + (xs || []).map(x => `<li>${esc(x)}</li>`).join("") + "</ul>";
+  $("#eodDate").textContent = r ? `End of day · ${r._day || ""}` : "End of day";
+  $("#eodBody").innerHTML = r ? `<h3>Summary of Today</h3><p>${esc(r.summary_of_today)}</p><h3>Key Accomplishments</h3>${ul(r.key_accomplishments)}<h3>Blockers / Challenges</h3>${ul(r.blockers_challenges)}<h3>Plan for Tomorrow</h3>${ul(r.plan_for_tomorrow)}`
+    : `<p class="muted">Your EOD is written every day at 3:45 AM, or press “Generate now”.</p>`;
+}
+function openEod() { $("#eodDay").innerHTML = (S?.eods || []).map(d => `<option>${esc(d)}</option>`).join(""); showEod(S?.eod); $("#drawer").classList.add("open"); }
+$("#eodBtn").onclick = openEod;
+$("#eodDay").onchange = e => api("/api/eod?day=" + encodeURIComponent(e.target.value)).then(showEod);
+$("#copyEod").onclick = () => eodShown && navigator.clipboard.writeText(eodText(eodShown)).then(() => toast("EOD copied"));
+$("#genEod").onclick = () => api("/api/eod", {}).then(r => { toast(r.started ? "Writing your EOD… everything else keeps running" : "Your EOD is already being written"); poll(); });
+addEventListener("keydown", e => {
+  if (e.target.matches("input,select,textarea") || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "e") openEod(); else if (k === "b") breathe(); else if (k === "m") toggleCalm(); else if (k === "r") api("/api/refresh", {}).then(() => toast("Re-planning your day…"));
+  else if (k === "escape") { $("#drawer").classList.remove("open"); stopBreathe(); }
+});
+</script>
+<style>
+#rexBtn{position:fixed;right:22px;bottom:12px;z-index:36;width:74px;height:74px;border:0;background:none;padding:0;cursor:pointer;filter:drop-shadow(0 8px 14px rgba(0,0,0,.22))}
+#rexBtn svg{width:100%;height:100%;overflow:visible}
+#rexBtn .bob{animation:rexbob 3.2s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes rexbob{50%{transform:translateY(-3px) rotate(-2deg)}}
+#rexBtn .tail{animation:rextail 2.4s ease-in-out infinite;transform-origin:22px 60px}
+@keyframes rextail{50%{transform:rotate(7deg)}}
+#rexBtn .jaw{transition:transform .2s;transform-origin:58px 34px}
+#rexBtn .pupil{transition:transform .3s}
+#rexBtn.think .pupil{transform:translate(1px,-2px)}
+#rexBtn.think .bob{animation-duration:1s}
+#rexBtn.talk .jaw{animation:rexjaw .35s ease-in-out 4}
+@keyframes rexjaw{50%{transform:rotate(14deg)}}
+#rexBtn .dots{opacity:0;transition:opacity .2s}#rexBtn.think .dots{opacity:1}
+#rexBtn .dots circle{animation:rexdot 1.2s ease-in-out infinite}#rexBtn .dots circle:nth-child(2){animation-delay:.2s}#rexBtn .dots circle:nth-child(3){animation-delay:.4s}
+@keyframes rexdot{50%{transform:translateY(-3px);opacity:.4}}
+#rexBtn .badge{position:absolute;right:2px;top:2px;display:none;width:20px;height:20px;border-radius:50%;background:#f47230;color:#fff;font:700 13px/20px var(--sans);text-align:center;box-shadow:0 0 0 3px var(--glass)}
+#rexBtn.wait .badge{display:block;animation:pulse 1.4s ease-in-out infinite}
+#rexBtn .tag{position:absolute;right:76px;bottom:22px;white-space:nowrap;background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:999px;padding:5px 12px;font:600 12px var(--sans);color:var(--ink-2);opacity:0;transform:translateX(6px);transition:.25s;pointer-events:none}
+#rexBtn:hover .tag{opacity:1;transform:none}
+#rex{position:fixed;right:22px;bottom:96px;z-index:37;width:min(420px,calc(100vw - 44px));height:min(620px,calc(100vh - 130px));display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--edge);box-shadow:var(--shadow),0 30px 60px rgba(0,0,0,.18);border-radius:22px;opacity:0;transform:translateY(14px) scale(.98);transform-origin:bottom right;pointer-events:none;transition:opacity .25s,transform .25s}
+#rex.open{opacity:1;transform:none;pointer-events:auto}
+#rex header{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#rex header .face{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#6fbf73,#3f8f55);display:grid;place-items:center}
+#rex header b{font:600 15px var(--display)}#rex header small{display:block;color:var(--ink-3);font-size:12px;margin-top:-2px}
+#rex header .sp{flex:1}
+#rex header button{border:0;background:none;color:var(--ink-3);font-size:12px;font-weight:600;padding:4px 6px;border-radius:8px;cursor:pointer}
+#rex header button:hover{background:var(--glass-2);color:var(--ink)}
+#rexLog{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.rm{max-width:92%;font-size:13.5px;line-height:1.5}
+.rm.user{align-self:flex-end;background:var(--accent);color:#fff;padding:8px 12px;border-radius:16px 16px 4px 16px;white-space:pre-wrap}
+.rm.user.sys{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:12.5px}
+.rm.rex{align-self:flex-start}
+.rm.rex .txt{background:var(--glass-2);border:1px solid var(--line);padding:9px 12px;border-radius:16px 16px 16px 4px}
+.rm.rex .txt p{margin:0 0 6px}.rm.rex .txt p:last-child{margin:0}.rm.rex .txt ul{margin:4px 0 6px;padding-left:18px}.rm.rex .txt li{margin:2px 0}
+.rm.rex .txt code{font:12px Consolas,monospace;background:var(--line);padding:1px 4px;border-radius:5px}
+.rm.rex .txt pre{font:12px/1.4 Consolas,monospace;background:var(--line);padding:8px;border-radius:8px;overflow-x:auto;white-space:pre-wrap;margin:4px 0}
+.rm.rex .txt a{color:var(--accent);cursor:pointer;text-decoration:underline}
+.steps{margin:0 0 6px 2px;font-size:12px;color:var(--ink-3)}
+.steps summary{cursor:pointer;list-style:none;font-weight:600}.steps summary::-webkit-details-marker{display:none}
+.steps ol{margin:4px 0 0;padding-left:16px}.steps li{margin:1px 0}
+.steps li:last-child.live{color:var(--ink-2)}
+.working{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.working .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:#3f8f55;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.plan{margin-top:8px;border:1px solid rgba(244,114,48,.45);background:rgba(244,114,48,.07);border-radius:14px;padding:10px 12px}
+.plan h4{margin:0 0 4px;font:600 13.5px var(--sans);display:flex;align-items:center;gap:8px}
+.plan ol{margin:4px 0 8px;padding-left:18px;font-size:13px}.plan li{margin:2px 0}
+.plan .risk{font-size:11.5px;color:var(--ink-2)}
+.risk b{display:inline-block;padding:0 7px;border-radius:999px;color:#fff;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;margin-right:4px}
+.risk b.low{background:#00a888}.risk b.medium{background:#e0a000}.risk b.high{background:#d43b3b}
+.plan .acts{display:flex;gap:8px;margin-top:8px;align-items:center}
+.plan input{flex:1;min-width:0;font:inherit;font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--ink)}
+.plan .go{background:#3f8f55;color:#fff;border:0;padding:7px 14px;border-radius:999px;font-weight:600;font-size:12.5px;cursor:pointer}
+.plan .no{background:none;border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:12.5px;color:var(--ink-2);cursor:pointer}
+.plan.closed{border-color:var(--line);background:none;opacity:.75}.plan.closed .acts{display:none}
+.stamp{font-size:11.5px;font-weight:600;margin-top:4px}
+.meta{font-size:11px;color:var(--ink-3);margin-top:4px}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.sugg button{border:1px solid var(--line);background:var(--glass-2);color:var(--ink);padding:6px 11px;border-radius:999px;font-size:12.5px;cursor:pointer;text-align:left}
+.sugg button:hover{border-color:#3f8f55}
+.hello{color:var(--ink-2);font-size:13.5px}
+#rexForm{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 12px;border-top:1px solid var(--line)}
+#rexIn{flex:1;resize:none;font:inherit;font-size:13.5px;line-height:1.45;max-height:140px;min-height:40px;padding:9px 12px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2);color:var(--ink);outline:none}
+#rexIn:focus{border-color:#3f8f55}
+#rexSend{width:40px;height:40px;border-radius:12px;border:0;background:#3f8f55;color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
+#rexSend.stop{background:var(--ink-2)}
+#rexSend svg{width:18px;height:18px}
+.askrex{margin-left:auto;border:1px solid var(--line);background:var(--glass-2);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;color:#3f8f55;cursor:pointer}
+</style>
+<button id="rexBtn" title="Rex, your assistant ( / )" aria-label="Open Rex">
+  <svg viewBox="0 0 80 80">
+    <g class="bob">
+      <ellipse cx="40" cy="76" rx="22" ry="3.5" fill="rgba(0,0,0,.18)"/>
+      <path class="tail" d="M26 56 C14 58 6 62 2 70 C10 68 18 66 28 64Z" fill="#4f9d60"/>
+      <path d="M24 46 C24 34 34 28 44 30 C54 32 56 44 54 56 C52 66 44 70 36 68 C28 66 24 58 24 46Z" fill="#5fb070"/>
+      <path d="M32 50 C34 58 40 64 46 62 C50 58 50 50 48 46 C44 44 36 44 32 50Z" fill="#cfe7b8"/>
+      <path d="M30 66 l-2 8 h8 l-1 -7Z M44 66 l0 8 h8 l-3 -8Z" fill="#4f9d60"/>
+      <path d="M50 46 q6 1 7 5 M50 50 q5 2 5 5" stroke="#4f9d60" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M36 32 C34 18 44 10 56 12 C68 14 74 22 72 30 C70 36 62 38 52 38 C44 38 38 37 36 32Z" fill="#5fb070"/>
+      <g class="jaw"><path d="M44 36 C52 42 64 42 70 36 C68 42 60 46 52 45 C46 44 44 40 44 36Z" fill="#4f9d60"/>
+        <path d="M54 38 l1 3 l1 -3 M60 38 l1 3 l1 -3" stroke="#fff" stroke-width="1.2" fill="none"/></g>
+      <path d="M58 33 q5 2 10 -1" stroke="#2f6b3d" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <circle cx="54" cy="22" r="5.5" fill="#fff"/><circle class="pupil" cx="55.5" cy="22.5" r="3" fill="#1d2a20"/><circle cx="56.5" cy="21.3" r="1" fill="#fff"/>
+      <path d="M48 16 q6 -4 12 -1" stroke="#2f6b3d" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <circle cx="68" cy="24" r="1.2" fill="#2f6b3d"/>
+      <path d="M38 20 l-4 -4 l5 1 M40 15 l-2 -6 l5 3" fill="#e9c46a"/>
+      <g class="dots" fill="#3f8f55"><circle cx="64" cy="4" r="2.2"/><circle cx="70" cy="4" r="2.2"/><circle cx="76" cy="4" r="2.2"/></g>
+    </g>
+  </svg>
+  <span class="badge">!</span><span class="tag">Ask Rex <kbd>/</kbd></span>
+</button>
+<section id="rex" aria-label="Rex assistant">
+  <header><div class="face"><svg width="24" height="24" viewBox="30 8 46 40"><path d="M36 32 C34 18 44 10 56 12 C68 14 74 22 72 30 C70 36 62 38 52 38 C44 38 38 37 36 32Z" fill="#fff"/><circle cx="55" cy="22" r="3" fill="#2f6b3d"/><path d="M58 33 q5 2 10 -1" stroke="#2f6b3d" stroke-width="1.8" fill="none"/></svg></div>
+    <div><b>Rex</b><small id="rexStatus">Ready when you are</small></div><span class="sp"></span>
+    <button id="rexNew" title="Start a fresh conversation">New chat</button><button id="rexClose" title="Close (Esc)">✕</button></header>
+  <div id="rexLog"></div>
+  <form id="rexForm"><textarea id="rexIn" rows="1" placeholder="Ask Rex to research, plan, draft or do something…"></textarea>
+    <button id="rexSend" type="submit" title="Send (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+</section>
+<script>
+(() => {
+  const btn = $("#rexBtn"), panel = $("#rex"), logEl = $("#rexLog"), input = $("#rexIn"), send = $("#rexSend");
+  let R = {messages: [], busy: false}, timer = null, lastSig = "", wasBusy = false;
+  const isOpen = () => panel.classList.contains("open");
+  const md = t => {
+    const blocks = String(t || "").split(/```[a-z]*\n?/);
+    return blocks.map((b, i) => i % 2 ? `<pre>${esc(b.trim())}</pre>` : (() => {
+      let h = esc(b).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, (_, a, u) => `<a data-open="${u}">${a}</a>`)
+        .replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>");
+      const out = []; let list = null;
+      h.split("\n").forEach(l => {
+        const m = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
+        if (m) { (list = list || []).push(`<li>${m[1]}</li>`); return; }
+        if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
+        if (l.trim()) out.push(`<p>${l}</p>`);
+      });
+      if (list) out.push(`<ul>${list.join("")}</ul>`);
+      return out.join("");
+    })()).join("");
+  };
+  const riskHtml = r => { const m = String(r || "").match(/^(low|medium|high)\s*[-–—:]?\s*(.*)$/i);
+    return m ? `<div class="risk"><b class="${m[1].toLowerCase()}">${m[1]}</b>${esc(m[2])}</div>` : r ? `<div class="risk">${esc(r)}</div>` : ""; };
+  function hello() {
+    const top = (S?.brief?.tasks || []).find(t => t.status !== "done");
+    const ideas = [top && `Help me with: ${top.title}`, "What should I focus on for the next hour?", "Summarise what my manager needs from me this week",
+      "Draft a reply to my most important unread email"].filter(Boolean);
+    return `<div class="rm rex"><div class="txt"><p>Hi ${esc(S?.user || "there")}! I'm Rex. Give me a job — research, planning, drafting, files, your Gmail — and I'll think it through.</p>
+      <p>I look around freely, but I <b>never change anything until you tap Approve</b>.</p></div>
+      <div class="sugg">${ideas.map(i => `<button data-q="${esc(i)}">${esc(i)}</button>`).join("")}</div></div>`;
+  }
+  function render() {
+    const sig = JSON.stringify(R);
+    if (sig === lastSig) return; lastSig = sig;
+    const nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
+    const ms = R.messages;
+    logEl.innerHTML = (ms.length ? "" : hello()) + ms.map(m => {
+      if (m.role === "user") return `<div class="rm user ${m.system ? "sys" : ""}">${esc(m.text)}</div>`;
+      const st = m.steps || [], working = m.status === "working";
+      const steps = st.length ? `<details class="steps" ${working ? "open" : ""}><summary>${working ? "Working" : "Did"} · ${st.length} step${st.length > 1 ? "s" : ""} ▾</summary><ol>${st.slice(-14).map((s, i, a) => `<li class="${working && i === a.length - 1 ? "live" : ""}">${esc(s.label)}</li>`).join("")}</ol></details>` : "";
+      const body = m.text ? `<div class="txt">${md(m.text)}</div>` : working ? `<div class="working"><span class="spin"></span>${m.gear === "do" ? "On it…" : st.length ? "Thinking it through…" : "Sniffing around…"}</div>` : "";
+      const p = m.plan;
+      const plan = p ? `<div class="plan ${m.status === "awaiting" ? "" : "closed"}"><h4>🦖 ${esc(p.title)}</h4><ol>${(p.steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>${riskHtml(p.risk)}
+        <div class="acts"><input class="note" placeholder="Optional note (e.g. keep it shorter)"><button class="no" data-decline>Not now</button><button class="go" data-approve>Approve</button></div>
+        ${m.status === "approved" ? `<div class="stamp" style="color:#3f8f55">✓ Approved</div>` : m.status === "declined" ? `<div class="stamp" style="color:var(--ink-3)">Not done — your call</div>` : m.status === "expired" ? `<div class="stamp" style="color:var(--ink-3)">Skipped</div>` : ""}</div>` : "";
+      const meta = !working && m.secs ? `<div class="meta">${m.gear === "do" ? "Done" : "Answered"} in ${m.secs}s</div>` : "";
+      return `<div class="rm rex">${steps}${body}${plan}${meta}</div>`;
+    }).join("");
+    if (nearBottom || R.busy) logEl.scrollTop = logEl.scrollHeight;
+  }
+  function mood() {
+    const waiting = R.messages.some(m => m.status === "awaiting");
+    btn.classList.toggle("think", R.busy); btn.classList.toggle("wait", waiting && !R.busy);
+    $("#rexStatus").textContent = R.busy ? (R.messages.at(-1)?.gear === "do" ? "Working on it…" : "Thinking…") : waiting ? "Waiting for your OK" : "Ready when you are";
+    send.classList.toggle("stop", R.busy); send.title = R.busy ? "Stop Rex" : "Send (Enter)";
+    send.innerHTML = R.busy ? `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+  }
+  async function refresh(pushed) {
+    if (pushed) R = pushed; else { try { R = await api("/api/rex"); } catch { return; } }
+    if (wasBusy && !R.busy) {
+      btn.classList.add("talk"); setTimeout(() => btn.classList.remove("talk"), 1500);
+      const last = R.messages.at(-1);
+      if (!isOpen()) typeof say === "function" && say(last?.status === "awaiting" ? "Rex has a plan ready. Tap him to approve." : "Rex finished. Tap him to see.", 6000);
+      if (last?.gear === "do" && last?.status === "done") { typeof celebrate === "function" && celebrate("Rex got it done!", "Rex finished the job"); typeof poll === "function" && poll(); }
+    }
+    wasBusy = R.busy; render(); mood(); schedule();
+  }
+  function schedule() { clearTimeout(timer); if (!window.__live) timer = setTimeout(refresh, R.busy ? 1200 : 6000); }
+  const open = (q) => { panel.classList.add("open"); refresh(); if (q != null) { input.value = q; } setTimeout(() => input.focus(), 50); };
+  const close = () => panel.classList.remove("open");
+  async function ask(text) {
+    text = text.trim(); if (!text) return;
+    const r = await api("/api/rex/ask", {text});
+    if (!r.started) return toast("Rex is still busy — give him a moment");
+    input.value = ""; input.style.height = ""; wasBusy = true; refresh();
+  }
+  btn.onclick = () => isOpen() ? close() : open();
+  $("#rexClose").onclick = close;
+  $("#rexNew").onclick = async () => { await api("/api/rex/new", {}); lastSig = ""; refresh(); input.focus(); };
+  $("#rexForm").onsubmit = e => { e.preventDefault(); R.busy ? api("/api/rex/stop", {}).then(refresh) : ask(input.value); };
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#rexForm").requestSubmit(); } if (e.key === "Escape") close(); });
+  input.addEventListener("input", () => { input.style.height = ""; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
+  logEl.addEventListener("click", async e => {
+    const q = e.target.closest("[data-q]"); if (q) return ask(q.dataset.q);
+    if (e.target.closest("[data-approve]")) {
+      const note = e.target.closest(".plan").querySelector(".note").value;
+      const r = await api("/api/rex/approve", {note}); if (!r.started) toast("Couldn't start — Rex may be busy"); wasBusy = true; return refresh();
+    }
+    if (e.target.closest("[data-decline]")) { await api("/api/rex/decline", {}); return refresh(); }
+  });
+  document.addEventListener("click", e => { const a = e.target.closest("[data-askrex]"); if (a) open(`Help me with: ${a.dataset.askrex}`); });
+  addEventListener("keydown", e => {
+    if (e.target.matches("input,select,textarea") || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "/") { e.preventDefault(); open(); } else if (e.key === "Escape") close();
+  });
+  window.Rex = {open, ask, apply: r => refresh(r)};
+  refresh();
+})();
+</script>
+<script src="/actors.js"></script>
+<script>window.Actors.onCatClick = onCatClick; window.Actors.onWake = () => say(`Welcome back, ${esc(S?.user || "")}. I kept watch for you.`, 6000);</script>
+</body>
+</html>

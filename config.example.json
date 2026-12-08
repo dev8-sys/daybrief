@@ -1,0 +1,31 @@
+{
+  "user_name": "",
+  "user_email": "",
+  "vip_senders": [],
+  "chrome_profiles": [
+    "Default",
+    "Profile 1"
+  ],
+  "chrome_exclude_domains": [],
+  "calendar_tool_prefixes": [
+    "mcp__claude_ai_Google_Calendar",
+    "mcp__claude_ai_Calendar"
+  ],
+  "claude_timeout_seconds": 900,
+  "idle_minutes": 15,
+  "pulse_minutes": 4,
+  "full_refresh_minutes": 90,
+  "full_on_open_minutes": 180,
+  "pulse_model": "haiku",
+  "private_paths": [],
+  "private_keywords": [
+    "daybrief"
+  ],
+  "command_center_hosts": [
+    "herrycx.app"
+  ],
+  "command_center_url": "https://www.herrycx.app/my-day",
+  "ringcentral_exe": "",
+  "rex_model": "opus",
+  "rex_timeout_minutes": 30
+}

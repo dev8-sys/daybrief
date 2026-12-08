@@ -1,0 +1,13 @@
+# personal data - never commit
+config.json
+data/
+output/
+logs/
+history/
+appwindow/
+# build / backups
+__pycache__/
+*.pyc
+*.bak
+*.tmp
+*.lock
